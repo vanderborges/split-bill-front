@@ -61,6 +61,8 @@ void main() {
     ]);
     addTearDown(container.dispose);
 
+    // Extrato aberto (autoDispose: sem ninguém escutando, descartaria).
+    container.listen(statementPrefetchProvider, (_, __) {});
     final prefetch = container.read(statementPrefetchProvider.future);
     await Future<void>.delayed(const Duration(milliseconds: 50));
     // A lista de eventos ainda não chegou e o /statement já foi pedido.
@@ -112,5 +114,45 @@ void main() {
     final refreshed = await container.read(eventReportProvider('e1').future);
     expect(refreshed.eventName, 'do servidor');
     expect(reports.calls, 1);
+  });
+  test(
+      'sair do Extrato descarta o saldo e voltar busca de novo (despesa '
+      'lançada em outra tela aparece)', () async {
+    final reports = _CountingReports();
+    final container = ProviderContainer(overrides: [
+      reportsRepositoryProvider.overrideWithValue(reports),
+    ]);
+    addTearDown(container.dispose);
+
+    // Extrato aberto: o card escuta o relatório do evento.
+    var screen = container.listen(eventReportProvider('e1'), (_, __) {});
+    await container.read(eventReportProvider('e1').future);
+    expect(reports.calls, 1);
+
+    // Saiu do Extrato (foi lançar uma despesa) e voltou.
+    screen.close();
+    await Future<void>.delayed(Duration.zero);
+    screen = container.listen(eventReportProvider('e1'), (_, __) {});
+    await container.read(eventReportProvider('e1').future);
+    expect(reports.calls, 2);
+    screen.close();
+  });
+
+  test('sobra do /statement não vale depois que o Extrato fecha', () async {
+    final container = ProviderContainer(overrides: [
+      dioProvider
+          .overrideWithValue(Dio()..interceptors.add(_CountingStatement())),
+      statementEventsProvider.overrideWith((ref) async => <EventModel>[]),
+    ]);
+    addTearDown(container.dispose);
+    final cache = container.read(prefetchCacheProvider);
+
+    final screen = container.listen(statementPrefetchProvider, (_, __) {});
+    await container.read(statementPrefetchProvider.future);
+    cache.put(statementReportKey('e1'), _report('velho'));
+    screen.close();
+    await Future<void>.delayed(Duration.zero);
+    expect(cache.take<MonthlyReportModel>(statementReportKey('e1')).found,
+        isFalse);
   });
 }

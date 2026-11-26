@@ -65,6 +65,22 @@ class ReportsPage extends ConsumerWidget {
 /// Extrato com "Todos os eventos" escolhido (um card por evento).
 final statementAllEventsProvider = StateProvider<bool>((ref) => false);
 
+/// Puxar para baixo no Extrato: grupos, eventos, saldos e pagamentos. Com
+/// "Todos os eventos", primeiro a chamada única (`/statement`) e só depois os
+/// cards, para eles usarem o que ela trouxe em vez de uma chamada cada um.
+Future<void> refreshStatement(WidgetRef ref) async {
+  ref.invalidate(allGroupsProvider);
+  ref.invalidate(statementEventsProvider);
+  if (ref.read(statementAllEventsProvider)) {
+    ref.invalidate(statementPrefetchProvider);
+    await ref.read(statementPrefetchProvider.future);
+  }
+  ref.invalidate(groupRoleProvider);
+  ref.invalidate(eventReportProvider);
+  ref.invalidate(eventSettlementsProvider);
+  await ref.read(statementEventsProvider.future);
+}
+
 class EventFilterFields extends ConsumerWidget {
   const EventFilterFields({super.key, this.allowAllEvents = false});
 

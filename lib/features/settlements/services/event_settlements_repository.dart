@@ -23,9 +23,8 @@ final selectedEventSettlementsProvider =
 
 /// Pagamentos de um evento qualquer (Extrato com "Todos os eventos"). Usa o
 /// que já veio no `GET /statement`, se tiver (ver `PrefetchCache`).
-final eventSettlementsProvider =
-    FutureProvider.family<List<EventSettlementModel>, String>(
-        (ref, eventId) async {
+final eventSettlementsProvider = FutureProvider.autoDispose
+    .family<List<EventSettlementModel>, String>((ref, eventId) async {
   final cached = ref
       .read(prefetchCacheProvider)
       .take<List<EventSettlementModel>>(statementSettlementsKey(eventId));

@@ -23,7 +23,13 @@ final eventsProvider = FutureProvider<List<EventModel>>((ref) async {
 
 /// Eventos do Extrato: os mesmos de [eventsProvider] + os com despesa da
 /// pessoa nos grupos de onde ela saiu (só leitura).
-final statementEventsProvider = FutureProvider<List<EventModel>>((ref) async {
+///
+/// autoDispose (como os outros providers do Extrato): sair do Extrato descarta
+/// tudo e voltar busca de novo. Antes ficava guardado e, depois de lançar uma
+/// despesa ou criar um evento em outra tela, o Extrato mostrava o saldo velho
+/// ou não mostrava o evento novo.
+final statementEventsProvider =
+    FutureProvider.autoDispose<List<EventModel>>((ref) async {
   // Recarrega junto com a lista normal de eventos.
   ref.watch(eventsProvider);
   final groupId = ref.watch(selectedGroupIdProvider);
@@ -34,7 +40,8 @@ final statementEventsProvider = FutureProvider<List<EventModel>>((ref) async {
 
 /// Evento escolhido no Extrato: mesma regra de [selectedEventProvider],
 /// sobre [statementEventsProvider].
-final statementSelectedEventProvider = FutureProvider<EventModel?>((ref) async {
+final statementSelectedEventProvider =
+    FutureProvider.autoDispose<EventModel?>((ref) async {
   final events = await ref.watch(statementEventsProvider.future);
   return pickSelectedEvent(events, ref.watch(selectedEventIdProvider));
 });

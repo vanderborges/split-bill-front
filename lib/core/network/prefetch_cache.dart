@@ -16,6 +16,8 @@ class PrefetchCache {
 
   void put(String key, Object? value) => _entries[key] = (_clock(), value);
 
+  void clear() => _entries.clear();
+
   /// `found` false = não tem (ou estava velho): buscar do servidor.
   ({bool found, T? value}) take<T>(String key) {
     final entry = _entries.remove(key);

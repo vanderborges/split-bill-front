@@ -14,6 +14,7 @@ import '../../../shared/widgets/glass.dart';
 import '../../../shared/widgets/glass_dropdown_field.dart';
 import '../../../shared/widgets/glass_search_field.dart';
 import '../../../shared/widgets/pinned_header.dart';
+import '../../../shared/widgets/pull_to_refresh.dart';
 import '../../../shared/widgets/auto_collapsing_fab.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/error_state.dart';
@@ -71,20 +72,24 @@ class GroupsPage extends ConsumerWidget {
       child: groupsAsync.when(
         data: (groups) {
           if (groups.isEmpty) {
-            return CustomScrollView(
-              slivers: [
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: EmptyState(
-                    icon: Icons.groups_outlined,
-                    title: 'Nenhum grupo cadastrado.',
-                    message: 'Crie um grupo para começar a dividir despesas.',
-                    actionLabel: 'Novo grupo',
-                    onAction: () => openExclusive(
-                        () => _showCreateGroupDialog(context, ref)),
+            return PullToRefresh(
+              onRefresh: () => _refreshGroups(ref),
+              child: CustomScrollView(
+                physics: refreshPhysics,
+                slivers: [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: EmptyState(
+                      icon: Icons.groups_outlined,
+                      title: 'Nenhum grupo cadastrado.',
+                      message: 'Crie um grupo para começar a dividir despesas.',
+                      actionLabel: 'Novo grupo',
+                      onAction: () => openExclusive(
+                          () => _showCreateGroupDialog(context, ref)),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             );
           }
           final query = ref.watch(groupsSearchProvider);
@@ -102,41 +107,49 @@ class GroupsPage extends ConsumerWidget {
             builder: (context, top) {
               final padding = EdgeInsets.fromLTRB(
                   16, top, 16, fabClearance + bottomBarInset(context));
-              return filtered.isEmpty
-                  ? ListView(padding: padding, children: const [
-                      Padding(
-                        padding: EdgeInsets.only(top: 24),
-                        child: Text('Nenhum grupo encontrado.',
-                            textAlign: TextAlign.center),
+              return PullToRefresh(
+                edgeOffset: top,
+                onRefresh: () => _refreshGroups(ref),
+                child: filtered.isEmpty
+                    ? ListView(
+                        physics: refreshPhysics,
+                        padding: padding,
+                        children: const [
+                            Padding(
+                              padding: EdgeInsets.only(top: 24),
+                              child: Text('Nenhum grupo encontrado.',
+                                  textAlign: TextAlign.center),
+                            ),
+                          ])
+                    : ListView.separated(
+                        physics: refreshPhysics,
+                        padding: padding,
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final group = filtered[index];
+                          // Card mais alto que o de Eventos: o grupo é o destaque.
+                          return Card(
+                            child: ListTile(
+                              minVerticalPadding: 20,
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 20, vertical: 4),
+                              leading:
+                                  const Icon(Icons.groups_outlined, size: 32),
+                              // Sem negrito no nome do grupo.
+                              title: Text(group.name,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w400)),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () =>
+                                  openGroupDetail(context, ref, group.id),
+                            ),
+                          );
+                        },
                       ),
-                    ])
-                  : ListView.separated(
-                      padding: padding,
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final group = filtered[index];
-                        // Card mais alto que o de Eventos: o grupo é o destaque.
-                        return Card(
-                          child: ListTile(
-                            minVerticalPadding: 20,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 20, vertical: 4),
-                            leading:
-                                const Icon(Icons.groups_outlined, size: 32),
-                            // Sem negrito no nome do grupo.
-                            title: Text(group.name,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w400)),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () =>
-                                openGroupDetail(context, ref, group.id),
-                          ),
-                        );
-                      },
-                    );
+              );
             },
           );
         },
@@ -149,6 +162,13 @@ class GroupsPage extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Puxar para baixo na lista de grupos.
+Future<void> _refreshGroups(WidgetRef ref) async {
+  ref.invalidate(groupRoleProvider);
+  ref.invalidate(groupsProvider);
+  await ref.read(groupsProvider.future);
 }
 
 /// Abre os participantes do grupo; grava o grupo como selecionado (as

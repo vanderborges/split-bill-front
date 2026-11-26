@@ -34,9 +34,10 @@ final selectedEventReportProvider =
 });
 
 /// Relatório de um evento qualquer (Extrato com "Todos os eventos"). Usa o
-/// que já veio no [statementPrefetchProvider], se tiver.
-final eventReportProvider =
-    FutureProvider.family<MonthlyReportModel, String>((ref, eventId) async {
+/// que já veio no [statementPrefetchProvider], se tiver. autoDispose: sai do
+/// Extrato, descarta (ver [statementEventsProvider]).
+final eventReportProvider = FutureProvider.autoDispose
+    .family<MonthlyReportModel, String>((ref, eventId) async {
   final cached = ref
       .read(prefetchCacheProvider)
       .take<MonthlyReportModel>(statementReportKey(eventId));
@@ -51,13 +52,16 @@ final eventReportProvider =
 /// ficam no [PrefetchCache] para os cards. Antes eram 2 chamadas por evento
 /// e 1 por grupo (113 para quem tem 48 eventos). Mesmo filtro de grupo de
 /// [statementEventsProvider], e recarrega junto com ele.
-final statementPrefetchProvider = FutureProvider<void>((ref) async {
+final statementPrefetchProvider = FutureProvider.autoDispose<void>((ref) async {
   // Sem esperar a lista de eventos: as duas chamadas saem juntas (antes era
   // uma depois da outra, duas idas e voltas ao servidor). Só fica
   // dependente dela para recarregar junto.
   ref.watch(statementEventsProvider.future).ignore();
   final groupId = ref.watch(selectedGroupIdProvider);
   final cache = ref.read(prefetchCacheProvider);
+  // Sobra do que não foi usado não pode valer na próxima vez que o Extrato
+  // abrir (poderia ser de antes de uma despesa nova).
+  ref.onDispose(cache.clear);
   final response = await ref.read(dioProvider).get<Map<String, dynamic>>(
     '/statement',
     queryParameters: {if (groupId != null) 'groupId': groupId},

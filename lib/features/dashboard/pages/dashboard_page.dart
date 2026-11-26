@@ -12,6 +12,7 @@ import '../../../shared/widgets/error_state.dart';
 import '../../../shared/widgets/loading_state.dart';
 import '../../../shared/widgets/money_text.dart';
 import '../../../shared/widgets/pinned_header.dart';
+import '../../../shared/widgets/pull_to_refresh.dart';
 import '../../events/services/events_repository.dart';
 import '../../events/widgets/event_picker_field.dart' show EventStatusBadge;
 import '../../expenses/services/expenses_repository.dart';
@@ -77,32 +78,37 @@ class DashboardPage extends ConsumerWidget {
             ),
           ],
         ),
-        builder: (context, top) => ListView(
-          padding: EdgeInsets.fromLTRB(AppSpacing.lg, top + AppSpacing.sm,
-              AppSpacing.lg, AppSpacing.lg + bottomBarInset(context)),
-          children: [
-            Text(
-              'Saldo por grupo',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Mostrando apenas os grupos em que você participa.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            balancesAsync.when(
-              data: (balances) => _BalancesContent(balances: balances),
-              loading: () => const Padding(
-                padding: EdgeInsets.all(AppSpacing.xl),
-                child: LoadingState(),
+        builder: (context, top) => PullToRefresh(
+          edgeOffset: top,
+          onRefresh: () => ref.refresh(dashboardGroupBalancesProvider.future),
+          child: ListView(
+            physics: refreshPhysics,
+            padding: EdgeInsets.fromLTRB(AppSpacing.lg, top + AppSpacing.sm,
+                AppSpacing.lg, AppSpacing.lg + bottomBarInset(context)),
+            children: [
+              Text(
+                'Saldo por grupo',
+                style: Theme.of(context).textTheme.titleLarge,
               ),
-              error: (_, __) => ErrorState(
-                message: 'Não foi possível carregar seus saldos.',
-                onRetry: () => ref.invalidate(dashboardGroupBalancesProvider),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Mostrando apenas os grupos em que você participa.',
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.lg),
+              balancesAsync.when(
+                data: (balances) => _BalancesContent(balances: balances),
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(AppSpacing.xl),
+                  child: LoadingState(),
+                ),
+                error: (_, __) => ErrorState(
+                  message: 'Não foi possível carregar seus saldos.',
+                  onRetry: () => ref.invalidate(dashboardGroupBalancesProvider),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

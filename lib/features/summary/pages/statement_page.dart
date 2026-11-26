@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/glass.dart';
 import '../../../shared/widgets/pinned_header.dart';
+import '../../../shared/widgets/pull_to_refresh.dart';
 import '../../reports/pages/reports_page.dart';
 
 /// Extrato (aba da barra): filtros Grupo + Evento e só o card de saldo de
@@ -24,23 +25,28 @@ class StatementPage extends ConsumerWidget {
       // por trás.
       child: PinnedHeaderLayout(
         header: const EventFilterFields(allowAllEvents: true),
-        builder: (context, top) => ListView(
-          padding:
-              EdgeInsets.fromLTRB(16, top, 16, 16 + bottomBarInset(context)),
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () => context.go('/summary/general'),
-                child: const Text('Extrato geral'),
+        builder: (context, top) => PullToRefresh(
+          edgeOffset: top,
+          onRefresh: () => refreshStatement(ref),
+          child: ListView(
+            physics: refreshPhysics,
+            padding:
+                EdgeInsets.fromLTRB(16, top, 16, 16 + bottomBarInset(context)),
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => context.go('/summary/general'),
+                  child: const Text('Extrato geral'),
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            if (allEvents)
-              const AllEventsStatementView()
-            else
-              const EventBalanceView(onlyCurrentUser: true),
-          ],
+              const SizedBox(height: 8),
+              if (allEvents)
+                const AllEventsStatementView()
+              else
+                const EventBalanceView(onlyCurrentUser: true),
+            ],
+          ),
         ),
       ),
     );
