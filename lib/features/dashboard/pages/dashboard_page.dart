@@ -27,91 +27,101 @@ class DashboardPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final balancesAsync = ref.watch(dashboardGroupBalancesProvider);
 
-    return AppScaffold(
-      scrollsBehindTopBar: true,
-      // Nome do app no lugar de "Início", maior que o padrão (28 pt).
-      title: 'DividiAí',
-      titleFontSize: 28,
-      // "Bora dividir uma conta?" e "Nova despesa" fixos no topo (painel
-      // de vidro); os saldos rolam por trás.
-      child: PinnedHeaderLayout(
-        header: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Bora dividir uma conta?',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            // Cor lisa (flat), a mesma do "Fechar evento" e do "+".
-            Material(
-              color: Theme.of(context).colorScheme.primary,
-              shape: const StadiumBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                // Abre o fluxo por cima da Home — ao cancelar a pessoa
-                // continua no Início; ao salvar vai pras Despesas do evento.
-                onTap: () => openExclusive(() =>
-                    openNewExpenseFlow(context, ref, openExpensesOnSave: true)),
-                child: SizedBox(
-                  height: 52,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.add,
-                          color: Theme.of(context).colorScheme.onPrimary),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Nova despesa',
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: Theme.of(context).colorScheme.onPrimary),
+    return RefreshOnOpen(
+        providers: [dashboardGroupBalancesProvider],
+        child: AppScaffold(
+          scrollsBehindTopBar: true,
+          // Nome do app no lugar de "Início", maior que o padrão (28 pt).
+          title: 'DividiAí',
+          titleFontSize: 28,
+          // "Bora dividir uma conta?" e "Nova despesa" fixos no topo (painel
+          // de vidro); os saldos rolam por trás.
+          child: PinnedHeaderLayout(
+            header: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Bora dividir uma conta?',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
                       ),
-                    ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                // Cor lisa (flat), a mesma do "Fechar evento" e do "+".
+                Material(
+                  color: Theme.of(context).colorScheme.primary,
+                  shape: const StadiumBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    // Abre o fluxo por cima da Home — ao cancelar a pessoa
+                    // continua no Início; ao salvar vai pras Despesas do evento.
+                    onTap: () => openExclusive(() => openNewExpenseFlow(
+                        context, ref,
+                        openExpensesOnSave: true)),
+                    child: SizedBox(
+                      height: 52,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.add,
+                              color: Theme.of(context).colorScheme.onPrimary),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Nova despesa',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelLarge
+                                ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onPrimary),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
+              ],
+            ),
+            builder: (context, top) => PullToRefresh(
+              edgeOffset: top,
+              onRefresh: () =>
+                  ref.refresh(dashboardGroupBalancesProvider.future),
+              child: ListView(
+                physics: refreshPhysics,
+                padding: EdgeInsets.fromLTRB(AppSpacing.lg, top + AppSpacing.sm,
+                    AppSpacing.lg, AppSpacing.lg + bottomBarInset(context)),
+                children: [
+                  Text(
+                    'Saldo por grupo',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Mostrando apenas os grupos em que você participa.',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  balancesAsync.when(
+                    data: (balances) => _BalancesContent(balances: balances),
+                    loading: () => const Padding(
+                      padding: EdgeInsets.all(AppSpacing.xl),
+                      child: LoadingState(),
+                    ),
+                    error: (_, __) => ErrorState(
+                      message: 'Não foi possível carregar seus saldos.',
+                      onRetry: () =>
+                          ref.invalidate(dashboardGroupBalancesProvider),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-        builder: (context, top) => PullToRefresh(
-          edgeOffset: top,
-          onRefresh: () => ref.refresh(dashboardGroupBalancesProvider.future),
-          child: ListView(
-            physics: refreshPhysics,
-            padding: EdgeInsets.fromLTRB(AppSpacing.lg, top + AppSpacing.sm,
-                AppSpacing.lg, AppSpacing.lg + bottomBarInset(context)),
-            children: [
-              Text(
-                'Saldo por grupo',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Mostrando apenas os grupos em que você participa.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              balancesAsync.when(
-                data: (balances) => _BalancesContent(balances: balances),
-                loading: () => const Padding(
-                  padding: EdgeInsets.all(AppSpacing.xl),
-                  child: LoadingState(),
-                ),
-                error: (_, __) => ErrorState(
-                  message: 'Não foi possível carregar seus saldos.',
-                  onRetry: () => ref.invalidate(dashboardGroupBalancesProvider),
-                ),
-              ),
-            ],
           ),
-        ),
-      ),
-    );
+        ));
   }
 }
 
