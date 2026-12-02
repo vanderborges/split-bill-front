@@ -216,6 +216,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   ),
                   const SizedBox(height: 8),
                   TextButton(
+                    onPressed: () => context.go('/forgot-password',
+                        extra: emailController.text.trim()),
+                    child: const Text('Esqueci a senha'),
+                  ),
+                  TextButton(
                     onPressed: () => context.go('/register'),
                     child: const Text('Cadastre-se'),
                   ),

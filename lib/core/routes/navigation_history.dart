@@ -11,7 +11,9 @@ class NavigationHistory {
   /// Chamado a cada troca de rota (ver `appRouterProvider`).
   void record(String location) {
     // Login/cadastro começam do zero (troca de conta, sair).
-    if (location.startsWith('/login') || location.startsWith('/register')) {
+    if (location.startsWith('/login') ||
+        location.startsWith('/register') ||
+        location.startsWith('/forgot-password')) {
       _stack.clear();
       return;
     }

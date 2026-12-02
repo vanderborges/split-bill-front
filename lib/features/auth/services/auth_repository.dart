@@ -56,6 +56,26 @@ class AuthRepository {
     return session;
   }
 
+  /// "Esqueci a senha": pede o código por e-mail. A resposta é a mesma com
+  /// ou sem conta para o e-mail.
+  Future<void> requestPasswordReset(String email) async {
+    await dio.post<void>('/auth/forgot-password', data: {'email': email});
+  }
+
+  /// Troca a senha com o código recebido. O servidor encerra as sessões
+  /// abertas da conta.
+  Future<void> resetForgottenPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await dio.post<void>('/auth/reset-password', data: {
+      'email': email,
+      'code': code,
+      'newPassword': newPassword,
+    });
+  }
+
   /// [keepBiometric] ("Sair" do menu): só tranca o app - a sessão fica
   /// guardada pro "Entrar com biometria". false (sessão vencida/recusada,
   /// conta excluída): apaga tudo.

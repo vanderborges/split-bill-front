@@ -1190,6 +1190,12 @@ Future<bool> _openExpenseForm(
                 Navigator.of(routeContext).pop(true);
               }
             } catch (error) {
+              // Ex.: "Este evento foi excluído. A despesa não foi salva." -
+              // recarrega os eventos para a tela de trás não mostrar mais o
+              // evento apagado. O form continua aberto com o que foi digitado.
+              ref.invalidate(eventsProvider);
+              ref.invalidate(selectedEventProvider);
+              ref.invalidate(selectedEventExpensesProvider);
               if (routeContext.mounted) {
                 ScaffoldMessenger.of(routeContext).showSnackBar(
                   SnackBar(

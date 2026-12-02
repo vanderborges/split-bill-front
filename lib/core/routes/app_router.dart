@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'navigation_history.dart';
 
+import '../../features/auth/pages/forgot_password_page.dart';
 import '../../features/auth/pages/login_page.dart';
 import '../../features/auth/pages/register_page.dart';
 import '../../features/dashboard/pages/dashboard_page.dart';
@@ -42,6 +43,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
       GoRoute(
           path: '/register', builder: (context, state) => const RegisterPage()),
+      GoRoute(
+          path: '/forgot-password',
+          builder: (context, state) => ForgotPasswordPage(
+              initialEmail: state.extra is String ? state.extra! as String : '')),
       GoRoute(
           path: '/',
           pageBuilder: (context, state) =>
