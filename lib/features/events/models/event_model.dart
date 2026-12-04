@@ -34,6 +34,9 @@ class EventModel {
 
   bool get isOpen => status == 'OPEN';
 
+  /// Nome do botão OPEN -> SETTLING: "Fechar mês" no evento mensal.
+  String get closeLabel => type == 'MONTHLY' ? 'Fechar mês' : 'Fechar evento';
+
   /// Aberto para pagamento: despesas congeladas, aguardando confirmação de
   /// todo mundo antes do fechamento definitivo.
   bool get isSettling => status == 'SETTLING';

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/services/review_prompt.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
@@ -95,7 +96,7 @@ class EventFilterFields extends ConsumerWidget {
     final eventAsync = ref.watch(
         statement ? statementSelectedEventProvider : selectedEventProvider);
     final eventsAsync =
-        ref.watch(statement ? statementEventsProvider : eventsProvider);
+        ref.watch(statement ? statementVisibleEventsProvider : eventsProvider);
     final groupsAsync =
         ref.watch(statement ? allGroupsProvider : groupsProvider);
     final selectedGroupId = ref.watch(selectedGroupIdProvider);
@@ -134,7 +135,9 @@ class EventFilterFields extends ConsumerWidget {
         eventAsync.when(
           data: (event) => eventsAsync.when(
             data: (events) => events.isEmpty
-                ? const Text('Nenhum evento cadastrado neste grupo.')
+                ? Text(statement
+                    ? 'Nenhum evento em aberto. Desmarque "Ocultar fechados" para ver os fechados.'
+                    : 'Nenhum evento cadastrado neste grupo.')
                 : EventPickerField(
                     key: ValueKey(allEvents ? null : event?.id),
                     events: events,
@@ -267,8 +270,11 @@ class EventBalanceView extends ConsumerWidget {
                         onPressed: report.eventId == null
                             ? null
                             : () => openExclusive(() => confirmStartSettlement(
-                                context, ref, report.groupId, report.eventId!)),
-                        child: const Text('Fechar evento'),
+                                context, ref, report.groupId, report.eventId!,
+                                monthly:
+                                    eventAsync.valueOrNull?.type == 'MONTHLY')),
+                        child: Text(eventAsync.valueOrNull?.closeLabel ??
+                            'Fechar evento'),
                       ),
                     if (report.status == 'SETTLING' && isGroupAdmin)
                       OutlinedButton.icon(
@@ -1051,16 +1057,26 @@ class _BalanceDetails extends StatelessWidget {
                                   .bodySmall
                                   ?.copyWith(fontStyle: FontStyle.italic),
                             ),
-                          Row(
+                          // Wrap: em tela estreita o "Pagou" desce pra
+                          // linha de baixo (Row estourava a largura).
+                          Wrap(
                             children: [
-                              Text('Consumiu ',
-                                  style: Theme.of(context).textTheme.bodySmall),
-                              MoneyText(detail.consumed,
-                                  style: Theme.of(context).textTheme.bodySmall),
-                              Text(' | Pagou ',
-                                  style: Theme.of(context).textTheme.bodySmall),
-                              MoneyText(detail.paid,
-                                  style: Theme.of(context).textTheme.bodySmall),
+                              Row(mainAxisSize: MainAxisSize.min, children: [
+                                Text('Consumiu ',
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall),
+                                MoneyText(detail.consumed,
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall),
+                              ]),
+                              Row(mainAxisSize: MainAxisSize.min, children: [
+                                Text(' | Pagou ',
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall),
+                                MoneyText(detail.paid,
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall),
+                              ]),
                             ],
                           ),
                         ],
@@ -1164,6 +1180,9 @@ Future<void> _updateSettlement(
           settlementId: settlement.id,
           status: status,
         );
+    if (status == 'PAID') {
+      ref.read(reviewPromptProvider).paymentSettled().ignore();
+    }
     // O último pagamento confirmado conclui o evento no backend: recarrega
     // também o evento, pra o status mudar na tela sem precisar atualizar.
     _refreshEventScreens(ref);
@@ -1220,15 +1239,18 @@ void _refreshEventScreens(WidgetRef ref) {
 
 /// "Fechar evento" (admin): escolhe quem recebe e abre o evento para
 /// pagamento. Usado no Saldo/Relatório e no menu do evento em Eventos.
+/// [monthly]: evento mensal, o botão e o diálogo dizem "Fechar mês".
 Future<void> confirmStartSettlement(
-    BuildContext context, WidgetRef ref, String groupId, String eventId) async {
+    BuildContext context, WidgetRef ref, String groupId, String eventId,
+    {bool monthly = false}) async {
+  final label = monthly ? 'Fechar mês' : 'Fechar evento';
   String? receiverUserId;
   final confirmed = await showDialog<bool>(
     barrierDismissible: false,
     context: context,
     builder: (context) {
       return AlertDialog(
-        title: const Text('Fechar evento'),
+        title: Text(label),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1252,7 +1274,7 @@ Future<void> confirmStartSettlement(
               child: const Text('Cancelar')),
           FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Fechar evento')),
+              child: Text(label)),
         ],
       );
     },
@@ -1277,7 +1299,9 @@ Future<void> confirmStartSettlement(
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
             content: Text(friendlyApiError(error,
-                fallback: 'Não foi possível fechar o evento.'))),
+                fallback: monthly
+                    ? 'Não foi possível fechar o mês.'
+                    : 'Não foi possível fechar o evento.'))),
       );
     }
     return;
@@ -1458,6 +1482,7 @@ Future<void> _confirmCloseEvent(
   try {
     await ref.read(eventsRepositoryProvider).close(eventId, markAllPaid: true);
     _refreshEventScreens(ref);
+    ref.read(reviewPromptProvider).paymentSettled().ignore();
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Evento concluído com sucesso.')),
@@ -1494,6 +1519,11 @@ String _groupName(List<dynamic>? groups, String groupId) {
 /// chave PIX pra copiar. "Confirmar pagamento" deixa o acerto como
 /// "Pagamento informado" e avisa os admins do grupo, que confirmam (Pago) ou
 /// devolvem pra pendente.
+/// Botão "Pagar" fora do card (ex.: visão Despesas).
+Future<void> openPayDialog(
+        BuildContext context, WidgetRef ref, String eventId) =>
+    _openPayDialog(context, ref, eventId);
+
 Future<void> _openPayDialog(
     BuildContext context, WidgetRef ref, String eventId) async {
   final repository = ref.read(eventSettlementsRepositoryProvider);
@@ -1583,6 +1613,7 @@ Future<void> _openPayDialog(
     await repository.informPayment(eventId);
     ref.invalidate(selectedEventSettlementsProvider);
     ref.invalidate(eventSettlementsProvider(eventId));
+    ref.read(reviewPromptProvider).paymentSettled().ignore();
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text(
@@ -1607,7 +1638,7 @@ class AllEventsStatementView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Inclui os eventos com despesa da pessoa em grupos de onde ela saiu.
-    final eventsAsync = ref.watch(statementEventsProvider);
+    final eventsAsync = ref.watch(statementVisibleEventsProvider);
     final groups = ref.watch(allGroupsProvider).valueOrNull;
     // Os cards só montam depois da chamada única do Extrato: assim cada um
     // usa o que ela trouxe em vez de fazer 2 chamadas. Se ela falhar, os

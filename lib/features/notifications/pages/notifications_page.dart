@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +15,7 @@ import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/error_state.dart';
 import '../../../shared/widgets/loading_state.dart';
 import '../../events/services/events_repository.dart';
+import '../../groups/services/groups_repository.dart';
 import '../models/notification_model.dart';
 import '../services/notifications_repository.dart';
 
@@ -30,9 +33,22 @@ class NotificationsPage extends ConsumerWidget {
       title: 'Notificações',
       // Sem a barra de menus; a seta volta pra tela de onde veio.
       showBottomBar: false,
+      // Só aqui o apelido sai da barra (as ações ocupam o espaço).
+      showUserName: false,
       onBack: () =>
           goBack(context, fallback: ref.read(notificationsReturnPathProvider)),
       actions: [
+        if (notificationsAsync.valueOrNull?.any((item) => !item.isRead) ??
+            false)
+          IconButton(
+            tooltip: 'Marcar todas como lidas',
+            icon: const Icon(Icons.done_all),
+            onPressed: () => _markAllAsRead(
+                ref,
+                notificationsAsync.valueOrNull!
+                    .where((item) => !item.isRead)
+                    .toList()),
+          ),
         if (hasNotifications)
           IconButton(
             tooltip: 'Limpar todas',
@@ -60,18 +76,35 @@ class NotificationsPage extends ConsumerWidget {
             separatorBuilder: (_, __) => const Divider(height: 1),
             itemBuilder: (context, index) {
               final notification = notifications[index];
-              return Dismissible(
+              // Arrastar pra esquerda mostra "Marcar como lida" e "Excluir".
+              final scheme = Theme.of(context).colorScheme;
+              return Slidable(
                 key: ValueKey(notification.id),
-                direction: DismissDirection.endToStart,
-                confirmDismiss: (_) => _confirmDelete(context),
-                onDismissed: (_) => _delete(ref, notification),
-                background: Container(
-                  alignment: Alignment.centerRight,
-                  color: Theme.of(context).colorScheme.errorContainer,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                  child: Icon(Icons.delete_outline,
-                      color: Theme.of(context).colorScheme.onErrorContainer),
+                groupTag: 'notifications',
+                endActionPane: ActionPane(
+                  motion: const DrawerMotion(),
+                  extentRatio: notification.isRead ? 0.3 : 0.6,
+                  children: [
+                    if (!notification.isRead)
+                      SlidableAction(
+                        onPressed: (_) => _markAsRead(ref, notification),
+                        backgroundColor: scheme.primaryContainer,
+                        foregroundColor: scheme.onPrimaryContainer,
+                        icon: Icons.mark_email_read_outlined,
+                        label: 'Marcar como lida',
+                      ),
+                    SlidableAction(
+                      onPressed: (_) async {
+                        if (await _confirmDelete(context)) {
+                          await _delete(ref, notification);
+                        }
+                      },
+                      backgroundColor: scheme.errorContainer,
+                      foregroundColor: scheme.onErrorContainer,
+                      icon: Icons.delete_outline,
+                      label: 'Excluir',
+                    ),
+                  ],
                 ),
                 // Sem a figurinha "Bom dia" na cobrança (removida em
                 // 31/10/2026): só o texto.
@@ -93,12 +126,19 @@ class NotificationsPage extends ConsumerWidget {
   Widget _notificationTile(
       BuildContext context, WidgetRef ref, NotificationModel notification) {
     return ListTile(
-      leading: Icon(
-        notification.isRead
-            ? Icons.notifications_none
-            : Icons.notifications_active,
-        color:
-            notification.isRead ? null : Theme.of(context).colorScheme.primary,
+      // Tocar no sino só marca como lida (sem abrir a tela do aviso).
+      leading: IconButton(
+        tooltip: notification.isRead ? 'Lida' : 'Marcar como lida',
+        onPressed:
+            notification.isRead ? null : () => _markAsRead(ref, notification),
+        icon: Icon(
+          notification.isRead
+              ? Icons.notifications_none
+              : Icons.notifications_active,
+          color: notification.isRead
+              ? Theme.of(context).disabledColor
+              : Theme.of(context).colorScheme.primary,
+        ),
       ),
       title: Text(
         notification.message,
@@ -129,7 +169,7 @@ class NotificationsPage extends ConsumerWidget {
                 ),
               ),
             ),
-      onTap: () => _open(context, ref, notification),
+      onTap: () => openExclusive(() => _open(context, ref, notification)),
     );
   }
 }
@@ -137,22 +177,40 @@ class NotificationsPage extends ConsumerWidget {
 /// Toque na notificação: marca como lida e abre a tela que faz sentido —
 /// cobrança e pagamento informado/confirmado abrem o saldo do evento em
 /// Despesas; "entrou no grupo" abre Grupos. Sem destino (backend antigo
-/// sem grupo do evento), só marca como lida.
-void _open(
-    BuildContext context, WidgetRef ref, NotificationModel notification) {
+/// sem grupo do evento), só marca como lida. Evento excluído ou que a pessoa
+/// não vê mais: avisa e fica na lista (antes abria outro evento do grupo).
+Future<void> _open(
+    BuildContext context, WidgetRef ref, NotificationModel notification) async {
   if (!notification.isRead) {
     _markAsRead(ref, notification);
   }
   if (notification.type == 'MEMBER_JOINED') {
-    // Abre os participantes do grupo (backend antigo sem grupo: a lista).
-    context.go(notification.groupId == null
-        ? '/groups'
-        : '/groups/${notification.groupId}');
+    await _openJoinedGroup(context, ref, notification.groupId);
     return;
   }
   final eventId = notification.eventId;
   final groupId = notification.groupId;
   if (eventId == null || groupId == null) {
+    return;
+  }
+  final bool available;
+  try {
+    available = await isEventAvailable(
+        ref.read(eventsRepositoryProvider), groupId, eventId);
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(friendlyApiError(error,
+              fallback: 'Não foi possível abrir o evento.'))));
+    }
+    return;
+  }
+  if (!context.mounted) {
+    return;
+  }
+  if (!available) {
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Este evento não está mais disponível.')));
     return;
   }
   selectEvent(ref, groupId: groupId, eventId: eventId);
@@ -163,6 +221,81 @@ void _open(
       : '/expenses?view=saldo');
 }
 
+/// "Entrou no grupo": abre Eventos já filtrado no grupo; grupo sem nenhum
+/// evento abre os participantes dele. Backend antigo (sem grupo): lista de
+/// Grupos. Grupo excluído ou de onde saiu: avisa e fica na lista.
+Future<void> _openJoinedGroup(
+    BuildContext context, WidgetRef ref, String? groupId) async {
+  if (groupId == null) {
+    context.go('/groups');
+    return;
+  }
+  final GroupDestination destination;
+  try {
+    destination = await joinedGroupDestination(
+        ref.read(eventsRepositoryProvider), groupId);
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(friendlyApiError(error,
+              fallback: 'Não foi possível abrir o grupo.'))));
+    }
+    return;
+  }
+  if (!context.mounted) {
+    return;
+  }
+  switch (destination) {
+    case GroupDestination.unavailable:
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Este grupo não está mais disponível.')));
+    case GroupDestination.members:
+      context.go('/groups/$groupId');
+    case GroupDestination.events:
+      // Mesmo caminho do "Ver eventos" do grupo.
+      ref.read(selectedGroupIdProvider.notifier).state = groupId;
+      ref.read(selectedEventIdProvider.notifier).state = null;
+      ref.invalidate(eventsProvider);
+      ref.invalidate(selectedEventProvider);
+      context.go('/events');
+  }
+}
+
+enum GroupDestination { events, members, unavailable }
+
+@visibleForTesting
+Future<GroupDestination> joinedGroupDestination(
+    EventsRepository events, String groupId) async {
+  try {
+    final list = await events.list(groupId: groupId);
+    return list.isEmpty ? GroupDestination.members : GroupDestination.events;
+  } on DioException catch (error) {
+    final status = error.response?.statusCode;
+    if (status != null && status >= 400 && status < 500) {
+      return GroupDestination.unavailable;
+    }
+    rethrow;
+  }
+}
+
+/// O evento ainda aparece pra pessoa (não foi excluído, o grupo existe e ela
+/// continua nele). Grupo de onde saiu ou excluído: o servidor recusa (4xx),
+/// e isso também conta como indisponível. Sem conexão: lança o erro.
+@visibleForTesting
+Future<bool> isEventAvailable(
+    EventsRepository events, String groupId, String eventId) async {
+  try {
+    final list = await events.list(groupId: groupId);
+    return list.any((event) => event.id == eventId);
+  } on DioException catch (error) {
+    final status = error.response?.statusCode;
+    if (status != null && status >= 400 && status < 500) {
+      return false;
+    }
+    rethrow;
+  }
+}
+
 Future<void> _markAsRead(WidgetRef ref, NotificationModel notification) async {
   try {
     await ref.read(notificationsRepositoryProvider).markAsRead(notification.id);
@@ -170,6 +303,20 @@ Future<void> _markAsRead(WidgetRef ref, NotificationModel notification) async {
   } catch (_) {
     // Falha ao marcar como lida não é crítica — a notificação continua
     // visível e a pessoa pode tentar de novo.
+  }
+}
+
+/// Uma chamada por notificação não lida (o backend não tem "todas"): são
+/// poucas e assim funciona com qualquer versão do servidor.
+Future<void> _markAllAsRead(
+    WidgetRef ref, List<NotificationModel> unread) async {
+  final repository = ref.read(notificationsRepositoryProvider);
+  try {
+    await Future.wait(unread.map((item) => repository.markAsRead(item.id)));
+  } catch (_) {
+    // As que falharem continuam não lidas.
+  } finally {
+    ref.invalidate(notificationsProvider);
   }
 }
 

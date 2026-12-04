@@ -1,5 +1,11 @@
 # Deploy
 
+## Identificadores do app
+
+- Bundle ID (iOS) / applicationId (Android): `com.dividiai.app`
+- Apple ID numérico (App Store Connect): `6814859295`
+- Projeto Firebase: `split-bill-f135e`
+
 ## Render Static Site
 
 Configure a variavel de ambiente:

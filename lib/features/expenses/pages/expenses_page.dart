@@ -1,4 +1,7 @@
+import '../../settlements/services/event_settlements_repository.dart';
+import '../../../shared/date_input_formatter.dart';
 import 'package:flutter/material.dart';
+import '../../../shared/services/review_prompt.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -53,8 +56,14 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
   @override
   void initState() {
     super.initState();
+    // Depois do 1º quadro: mudar provider dentro do initState dá erro
+    // (aparecia ao abrir o saldo pela notificação).
     if (widget.openBalance) {
-      ref.read(showEventBalanceProvider.notifier).state = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(showEventBalanceProvider.notifier).state = true;
+        }
+      });
     }
   }
 
@@ -230,6 +239,12 @@ class _ExpensesView extends ConsumerWidget {
                             ],
                           ),
                         )),
+                      // Fechar evento/mês (admin, evento aberto) e Pagar
+                      // (aguardando pagamentos e devendo), também aqui.
+                      if (!showBalance)
+                        SliverToBoxAdapter(
+                            child: _ExpensesEventActions(
+                                event: event, isGroupAdmin: isGroupAdmin)),
                       // Saldo: o mesmo conteúdo do Relatório (ações do evento,
                       // pagamento, compartilhar e os cards de saldo).
                       if (showBalance)
@@ -422,6 +437,56 @@ class _ExpensesView extends ConsumerWidget {
               fallback: 'Não foi possível carregar o evento.'),
           onRetry: () => ref.invalidate(selectedEventProvider),
         ),
+      ),
+    );
+  }
+}
+
+/// Ações do evento na visão Despesas: "Fechar mês"/"Fechar evento" para o
+/// admin com o evento aberto e "Pagar" para quem deve, com o evento
+/// aguardando pagamentos. Sem nenhuma, não ocupa espaço.
+class _ExpensesEventActions extends ConsumerWidget {
+  const _ExpensesEventActions(
+      {required this.event, required this.isGroupAdmin});
+
+  final EventModel event;
+  final bool isGroupAdmin;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final canClose = isGroupAdmin && event.isOpen;
+    var canPay = false;
+    if (event.isSettling) {
+      final userId = ref.watch(currentUserProvider).valueOrNull?.id;
+      final settlements =
+          ref.watch(selectedEventSettlementsProvider).valueOrNull ?? const [];
+      canPay = settlements.any((settlement) =>
+          settlement.userId == userId &&
+          settlement.role == 'DEBTOR' &&
+          settlement.amount != 0 &&
+          settlement.normalizedStatus == 'PENDING');
+    }
+    if (!canClose && !canPay) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg, AppSpacing.xs, AppSpacing.lg, 0),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: canClose
+            ? FilledButton(
+                onPressed: () => openExclusive(() => confirmStartSettlement(
+                    context, ref, event.groupId, event.id,
+                    monthly: event.type == 'MONTHLY')),
+                child: Text(event.closeLabel),
+              )
+            : FilledButton.icon(
+                onPressed: () =>
+                    openExclusive(() => openPayDialog(context, ref, event.id)),
+                icon: const Icon(Icons.payments_outlined, size: 18),
+                label: const Text('Pagar'),
+              ),
       ),
     );
   }
@@ -857,6 +922,8 @@ Future<bool> _openExpenseForm(
         : formatCurrencyBRL(expense.amount).replaceFirst('R\$ ', ''),
   );
   var selectedExpenseDate = expense?.expenseDate ?? DateTime.now();
+  final dateController =
+      TextEditingController(text: formatDateBr(selectedExpenseDate));
   final categoryOptions = [...categories];
   // Despesa nova (ou com tipo que saiu da lista) começa em "Geral".
   var selectedCategory = categoryOptions.contains(expense?.category)
@@ -956,6 +1023,7 @@ Future<bool> _openExpenseForm(
 
   void disposeControllers() {
     descriptionController.dispose();
+    dateController.dispose();
     amountController.dispose();
     installmentsController.dispose();
     _disposeControllers(payerControllers.values);
@@ -1142,6 +1210,16 @@ Future<bool> _openExpenseForm(
               return;
             }
 
+            final typedDate = parseDateBr(dateController.text);
+            if (typedDate == null) {
+              ScaffoldMessenger.of(routeContext).showSnackBar(
+                const SnackBar(
+                    content: Text('Informe uma data válida (dd/mm/aaaa).')),
+              );
+              return;
+            }
+            selectedExpenseDate = typedDate;
+
             setState(() => isSaving = true);
             try {
               if (expense == null) {
@@ -1186,6 +1264,9 @@ Future<bool> _openExpenseForm(
               ref.invalidate(currentMonthReportProvider);
               ref.invalidate(selectedEventReportProvider);
               ref.invalidate(dashboardGroupBalancesProvider);
+              if (expense == null) {
+                ref.read(reviewPromptProvider).expenseCreated().ignore();
+              }
               if (routeContext.mounted) {
                 Navigator.of(routeContext).pop(true);
               }
@@ -1254,20 +1335,41 @@ Future<bool> _openExpenseForm(
                       decoration: const InputDecoration(labelText: 'Descrição'),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final selected = await showDatePicker(
-                          context: routeContext,
-                          initialDate: selectedExpenseDate,
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime(2100),
-                        );
-                        if (selected != null) {
-                          setState(() => selectedExpenseDate = selected);
-                        }
-                      },
-                      icon: const Icon(Icons.date_range),
-                      label: Text(_formatDate(selectedExpenseDate)),
+                    // Digita com máscara dd/mm/aaaa ou escolhe no calendário.
+                    KeyboardDoneBar(
+                      child: TextField(
+                        key: const ValueKey('expense-date'),
+                        controller: dateController,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: const [DateInputFormatter()],
+                        decoration: InputDecoration(
+                          labelText: 'Data',
+                          hintText: 'dd/mm/aaaa',
+                          suffixIcon: IconButton(
+                            tooltip: 'Escolher no calendário',
+                            icon: const Icon(Icons.date_range),
+                            onPressed: () async {
+                              final selected = await showDatePicker(
+                                context: routeContext,
+                                initialDate: parseDateBr(dateController.text) ??
+                                    selectedExpenseDate,
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime(2100),
+                              );
+                              if (selected != null) {
+                                dateController.text = formatDateBr(selected);
+                                setState(() => selectedExpenseDate = selected);
+                              }
+                            },
+                          ),
+                        ),
+                        onChanged: (text) {
+                          final parsed = parseDateBr(text);
+                          if (parsed != null) {
+                            selectedExpenseDate = parsed;
+                          }
+                        },
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     GlassDropdownField<String>(

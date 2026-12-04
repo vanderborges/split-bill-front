@@ -96,6 +96,26 @@ class _JoinGroupState extends ConsumerState<_JoinGroup> {
   void initState() {
     super.initState();
     preview = ref.read(groupInviteRepositoryProvider).preview(widget.inviteId);
+    _skipIfAlreadyMember();
+  }
+
+  /// Quem já está no grupo não precisa do "Quem é você?": vai direto pro
+  /// grupo. Convite temporário (de um evento) também, porque integrante
+  /// fixo participa de todos os eventos e temporário segue a regra dele.
+  Future<void> _skipIfAlreadyMember() async {
+    try {
+      final invite = await preview;
+      final groups = await ref.read(groupsProvider.future);
+      if (!groups.any((group) => group.id == invite.groupId) || !mounted) {
+        return;
+      }
+      ref.read(selectedGroupIdProvider.notifier).state = invite.groupId;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Você já participa do grupo ${invite.groupName}.')));
+      context.go('/groups/${invite.groupId}');
+    } catch (_) {
+      // Sem a lista de grupos: segue o convite normal.
+    }
   }
 
   @override

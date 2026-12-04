@@ -1,7 +1,7 @@
+import 'press_squash.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-
 
 /// Espaço que uma lista com botão "+" precisa no fim: 56 do botão + 16 de
 /// margem de cada lado. Sem isso o último item (e os botões dele) ficava
@@ -132,7 +132,11 @@ class _AutoCollapsingFabState extends State<AutoCollapsingFab>
             ),
           ),
         );
-        return t < 1 ? Tooltip(message: widget.label, child: button) : button;
+        // Achata ao tocar e volta com um leve pulo.
+        final pressable = PressSquash(child: button);
+        return t < 1
+            ? Tooltip(message: widget.label, child: pressable)
+            : pressable;
       },
     );
   }

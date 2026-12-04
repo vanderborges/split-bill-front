@@ -27,6 +27,7 @@ class AppScaffold extends ConsumerWidget {
     this.actions,
     this.onBack,
     this.showBottomBar = true,
+    this.showUserName = true,
     this.titleFontSize,
     this.scrollsBehindTopBar = false,
   });
@@ -50,6 +51,9 @@ class AppScaffold extends ConsumerWidget {
   // false: sem a barra de menus no celular (ex.: Perfil, que tem seta de
   // voltar).
   final bool showBottomBar;
+  // false: na barra de cima só o ícone de quem está logado, sem o apelido
+  // (Notificações, onde as ações extras ocupam o espaço).
+  final bool showUserName;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -83,6 +87,7 @@ class AppScaffold extends ConsumerWidget {
               actions: actions,
               onBack: onBack,
               showBottomBar: showBottomBar,
+              showUserName: showUserName,
               compactBottomBar: scrolledDown,
               child: body,
             ),
@@ -232,6 +237,7 @@ class _NarrowScaffold extends ConsumerWidget {
     required this.actions,
     required this.onBack,
     required this.showBottomBar,
+    required this.showUserName,
     required this.compactBottomBar,
     required this.child,
   });
@@ -245,6 +251,7 @@ class _NarrowScaffold extends ConsumerWidget {
   final List<Widget>? actions;
   final VoidCallback? onBack;
   final bool showBottomBar;
+  final bool showUserName;
   final bool compactBottomBar;
   final Widget child;
 
@@ -295,28 +302,33 @@ class _NarrowScaffold extends ConsumerWidget {
             InkWell(
               borderRadius: BorderRadius.circular(999),
               onTap: () => context.go('/profile'),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    PersonAvatar(
-                      name: currentUser.nickname,
-                      seed: currentUser.id,
-                      radius: 14,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 84),
-                      child: Text(
-                        currentUser.nickname,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium,
+              child: Tooltip(
+                message: currentUser.nickname,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PersonAvatar(
+                        name: currentUser.nickname,
+                        seed: currentUser.id,
+                        radius: 14,
                       ),
-                    ),
-                  ],
+                      if (showUserName) ...[
+                        const SizedBox(width: AppSpacing.xs),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 84),
+                          child: Text(
+                            currentUser.nickname,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -395,7 +407,8 @@ class _NotificationBellState extends ConsumerState<_NotificationBell> {
   @override
   void initState() {
     super.initState();
-    _refresh();
+    // Depois do 1º quadro: invalidar provider dentro do initState dá erro.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
     _timer = Timer.periodic(const Duration(seconds: 60), (_) => _refresh());
   }
 

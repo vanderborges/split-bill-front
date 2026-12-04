@@ -7,7 +7,9 @@ import 'package:split_bill_front/features/auth/services/auth_repository.dart';
 import 'package:split_bill_front/features/groups/models/group_invite_preview_model.dart';
 import 'package:split_bill_front/features/groups/models/group_member_model.dart';
 import 'package:split_bill_front/features/groups/pages/invite_page.dart';
+import 'package:split_bill_front/features/groups/models/group_model.dart';
 import 'package:split_bill_front/features/groups/services/group_invite_repository.dart';
+import 'package:split_bill_front/features/groups/services/groups_repository.dart';
 import 'package:split_bill_front/features/users/models/user_model.dart';
 
 /// Convite falso: devolve dois nomes pré-cadastrados e guarda com qual
@@ -58,7 +60,8 @@ const _user = UserModel(
   active: true,
 );
 
-Future<_FakeInviteRepository> _pumpInvite(WidgetTester tester) async {
+Future<_FakeInviteRepository> _pumpInvite(WidgetTester tester,
+    {List<GroupModel> myGroups = const []}) async {
   final repository = _FakeInviteRepository();
   final router = GoRouter(
     initialLocation: '/invite/inv',
@@ -68,6 +71,10 @@ Future<_FakeInviteRepository> _pumpInvite(WidgetTester tester) async {
           builder: (context, state) =>
               InvitePage(inviteId: state.pathParameters['inviteId']!)),
       GoRoute(
+          path: '/groups/:groupId',
+          builder: (context, state) =>
+              Scaffold(body: Text('grupo ${state.pathParameters['groupId']}'))),
+      GoRoute(
           path: '/groups',
           builder: (context, state) => const Text('tela de grupos')),
     ],
@@ -76,6 +83,7 @@ Future<_FakeInviteRepository> _pumpInvite(WidgetTester tester) async {
     overrides: [
       currentUserProvider.overrideWith((ref) async => _user),
       groupInviteRepositoryProvider.overrideWithValue(repository),
+      groupsProvider.overrideWith((ref) async => myGroups),
     ],
     child: MaterialApp.router(routerConfig: router),
   ));
@@ -134,5 +142,25 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.joins, [null]);
+  });
+
+  testWidgets('quem já está no grupo vai direto pra ele, sem "Quem é você?"',
+      (tester) async {
+    final repository = await _pumpInvite(tester, myGroups: const [
+      GroupModel(
+        id: 'g1',
+        name: 'Viagem',
+        description: null,
+        createdByUserId: 'u9',
+        active: true,
+        receiverUserId: null,
+        receiverNickname: null,
+        autoSettlementDay: null,
+      ),
+    ]);
+
+    expect(find.text('grupo g1'), findsOneWidget);
+    expect(find.text('Você já participa do grupo Viagem.'), findsOneWidget);
+    expect(repository.joins, isEmpty);
   });
 }

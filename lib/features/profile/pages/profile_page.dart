@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/services/review_prompt.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -113,6 +114,14 @@ class ProfilePage extends ConsumerWidget {
               const SizedBox(height: AppSpacing.xl),
               const Divider(),
               const SizedBox(height: AppSpacing.md),
+              if (canOpenStoreListing())
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () => openStoreListing().ignore(),
+                    icon: const Icon(Icons.star_outline),
+                    label: const Text('Avaliar o app'),
+                  ),
+                ),
               const PrivacyPolicyLink(),
               // Só um link (vermelho, sem borda): ação rara e destrutiva,
               // não deve competir com os botões do Perfil.

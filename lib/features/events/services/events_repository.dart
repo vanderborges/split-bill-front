@@ -38,11 +38,26 @@ final statementEventsProvider =
       .list(groupId: groupId, includeRemoved: true);
 });
 
+/// "Ocultar fechados" do Extrato. null = padrão ([hideClosedByDefault]:
+/// marcado, menos com tudo fechado). autoDispose: vale até sair da tela.
+final statementHideClosedProvider =
+    StateProvider.autoDispose<bool?>((ref) => null);
+
+/// Eventos do Extrato depois do "Ocultar fechados" (seletor, "Todos os
+/// eventos" e evento padrão). O Extrato geral usa [statementEventsProvider].
+final statementVisibleEventsProvider =
+    FutureProvider.autoDispose<List<EventModel>>((ref) async {
+  final events = await ref.watch(statementEventsProvider.future);
+  final hide =
+      ref.watch(statementHideClosedProvider) ?? hideClosedByDefault(events);
+  return hide ? events.where((event) => !event.isClosed).toList() : events;
+});
+
 /// Evento escolhido no Extrato: mesma regra de [selectedEventProvider],
-/// sobre [statementEventsProvider].
+/// sobre [statementVisibleEventsProvider].
 final statementSelectedEventProvider =
     FutureProvider.autoDispose<EventModel?>((ref) async {
-  final events = await ref.watch(statementEventsProvider.future);
+  final events = await ref.watch(statementVisibleEventsProvider.future);
   return pickSelectedEvent(events, ref.watch(selectedEventIdProvider));
 });
 

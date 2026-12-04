@@ -9,7 +9,14 @@ class NavigationHistory {
   final List<String> _stack = [];
 
   /// Chamado a cada troca de rota (ver `appRouterProvider`).
+  String? _current;
+  String? _previous;
+
   void record(String location) {
+    if (location != _current) {
+      _previous = _current;
+      _current = location;
+    }
     // Login/cadastro começam do zero (troca de conta, sair).
     if (location.startsWith('/login') ||
         location.startsWith('/register') ||
@@ -41,6 +48,12 @@ class NavigationHistory {
     _stack.removeLast();
     return _stack.last;
   }
+
+  /// Tela de onde veio para [current], na ordem real das trocas (inclusive
+  /// voltando pela seta). O listener do GoRouter pode ou não já ter
+  /// gravado [current] quando a tela nova pergunta.
+  String? previousOf(String current) =>
+      _current == current ? _previous : _current;
 
   /// Sem tela anterior (ex.: abriu direto pelo link): começa de novo pela
   /// tela de destino.

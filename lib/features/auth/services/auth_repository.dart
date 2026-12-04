@@ -113,6 +113,32 @@ class AuthRepository {
     return true;
   }
 
+  /// Regrava as chaves salvas antes de [secureStorageOptions] com o novo
+  /// acesso do Keychain (a escrita troca o acesso; a leitura não). Só roda
+  /// uma vez e com o aparelho desbloqueado (depois de uma leitura que deu
+  /// certo). Falhar aqui não atrapalha o login: tenta de novo na próxima.
+  Future<void> migrateKeychainAccess() async {
+    try {
+      if (await storage.read(key: keychainMigratedKey) == 'true') {
+        return;
+      }
+      for (final key in [
+        authTokenKey,
+        biometricTokenKey,
+        rememberMeKey,
+        'split_bill_theme_mode',
+      ]) {
+        final value = await storage.read(key: key);
+        if (value != null) {
+          await storage.write(key: key, value: value);
+        }
+      }
+      await storage.write(key: keychainMigratedKey, value: 'true');
+    } catch (_) {
+      // Tenta de novo na próxima abertura.
+    }
+  }
+
   Future<bool> rememberMe() async {
     final value = await storage.read(key: rememberMeKey);
     return value == null || value == 'true';

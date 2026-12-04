@@ -808,6 +808,12 @@ Future<void> _showInviteDialog(
           },
           child: const Text('Copiar link'),
         ),
+        // Mesmo compartilhar do sistema da lista de Temporários.
+        TextButton(
+          onPressed: () => SharePlus.instance.share(ShareParams(
+              text: 'Entre no grupo ${group.name} no DividiAí: $url')),
+          child: const Text('Compartilhar'),
+        ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Fechar'),

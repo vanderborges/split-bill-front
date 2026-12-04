@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/services/review_prompt.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -238,7 +239,8 @@ class EventsPage extends ConsumerWidget {
                                         context.go('/expenses?view=saldo');
                                       } else if (value == 'start-settlement') {
                                         await confirmStartSettlement(context,
-                                            ref, event.groupId, event.id);
+                                            ref, event.groupId, event.id,
+                                            monthly: event.type == 'MONTHLY');
                                       } else if (value == 'close') {
                                         await _closeEvent(context, ref, event);
                                       } else if (value == 'reopen') {
@@ -258,9 +260,9 @@ class EventsPage extends ConsumerWidget {
                                           value: 'report',
                                           child: Text('Ver saldo')),
                                       if (isEventAdmin && event.isOpen)
-                                        const PopupMenuItem(
+                                        PopupMenuItem(
                                             value: 'start-settlement',
-                                            child: Text('Fechar evento')),
+                                            child: Text(event.closeLabel)),
                                       if (isEventAdmin && event.isSettling)
                                         const PopupMenuItem(
                                             value: 'close',
@@ -810,6 +812,7 @@ Future<void> _closeEvent(
   try {
     await ref.read(eventsRepositoryProvider).close(event.id);
     _invalidateEventState(ref);
+    ref.read(reviewPromptProvider).paymentSettled().ignore();
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Evento concluído com sucesso.')),

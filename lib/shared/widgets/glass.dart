@@ -1,3 +1,4 @@
+import 'press_squash.dart';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -646,15 +647,17 @@ class GlassBackButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(left: 8),
-      child: GlassSurface(
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: IconButton(
-            tooltip: 'Voltar',
-            padding: EdgeInsets.zero,
-            onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back, size: 22),
+      child: PressSquash(
+        child: GlassSurface(
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: IconButton(
+              tooltip: 'Voltar',
+              padding: EdgeInsets.zero,
+              onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_back, size: 22),
+            ),
           ),
         ),
       ),

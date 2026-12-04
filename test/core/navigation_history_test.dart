@@ -36,4 +36,17 @@ void main() {
       ..record('/');
     expect(history.popPrevious(), isNull);
   });
+
+  test('tela de onde veio, inclusive voltando pela seta', () {
+    final history = NavigationHistory()
+      ..record('/')
+      ..record('/summary');
+    expect(history.previousOf('/summary'), '/');
+    history
+      ..record('/summary/general')
+      ..record('/summary');
+    expect(history.previousOf('/summary'), '/summary/general');
+    // A tela nova perguntou antes de o listener gravar a troca.
+    expect(history.previousOf('/groups'), '/summary');
+  });
 }

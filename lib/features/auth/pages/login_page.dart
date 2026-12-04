@@ -50,29 +50,39 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   /// "Manter conectado": se a última sessão pediu pra lembrar e ainda há
   /// token salvo, valida o token no backend e entra direto. Token
   /// recusado pelo backend (expirado/inválido) é descartado; falha de rede
-  /// (ex.: Render acordando) só cai na tela de login, mantendo o token.
+  /// (ex.: Render acordando) tenta mais uma vez e depois cai no login,
+  /// mantendo o token.
   Future<void> _tryAutoLogin() async {
     final auth = ref.read(authRepositoryProvider);
     try {
-      final remember = await auth.rememberMe();
+      final (remember, token) = await _readSavedSession(auth);
       if (mounted) {
         setState(() => rememberMe = remember);
       }
-      final token = await auth.token();
       if (!remember || token == null || token.isEmpty) {
         return;
       }
-      try {
-        await auth.me();
-      } on DioException catch (error) {
-        final status = error.response?.statusCode;
-        if (status != null && status < 500) {
-          await auth.logout();
-          if (mounted) {
-            setState(() => biometricAvailable = _canSignInWithBiometrics());
+      await auth.migrateKeychainAccess();
+      for (var attempt = 1;; attempt++) {
+        try {
+          await auth.me();
+          break;
+        } on DioException catch (error) {
+          final status = error.response?.statusCode;
+          if (status != null && status < 500) {
+            await auth.logout();
+            if (mounted) {
+              setState(() => biometricAvailable = _canSignInWithBiometrics());
+            }
+            return;
           }
+          // Sem rede / servidor acordando: o iOS também corta a rede do app
+          // aberto em segundo plano. Tenta mais uma vez com o app na frente.
+          if (attempt >= 2 || !mounted) {
+            return;
+          }
+          await waitForForeground();
         }
-        return;
       }
       final pendingInviteId = ref.read(pendingInviteIdProvider);
       resetSessionScopedProviders(ref);
@@ -87,6 +97,23 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       await _splashDone.future;
       if (mounted) {
         setState(() => autoLoggingIn = false);
+      }
+    }
+  }
+
+  /// Lê "Manter conectado" + token. No iPhone a leitura falha se o iOS
+  /// abriu o app em segundo plano com a tela bloqueada: em vez de cair no
+  /// login (e a pessoa ter que entrar de novo), espera o app vir para a
+  /// frente e tenta de novo.
+  Future<(bool, String?)> _readSavedSession(AuthRepository auth) async {
+    for (var attempt = 1;; attempt++) {
+      try {
+        return (await auth.rememberMe(), await auth.token());
+      } on PlatformException {
+        if (attempt >= 3 || !mounted) {
+          rethrow;
+        }
+        await waitForForeground();
       }
     }
   }
@@ -357,5 +384,26 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       return pushRoute;
     }
     return '/';
+  }
+}
+
+/// Volta quando o app está na frente (já estando, depois de um instante,
+/// para o Keychain liberar).
+@visibleForTesting
+Future<void> waitForForeground() async {
+  if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    return;
+  }
+  final resumed = Completer<void>();
+  final listener = AppLifecycleListener(onResume: () {
+    if (!resumed.isCompleted) {
+      resumed.complete();
+    }
+  });
+  try {
+    await resumed.future;
+  } finally {
+    listener.dispose();
   }
 }
