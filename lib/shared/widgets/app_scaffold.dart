@@ -315,18 +315,21 @@ class _NarrowScaffold extends ConsumerWidget {
                         seed: currentUser.id,
                         radius: 14,
                       ),
-                      if (showUserName) ...[
-                        const SizedBox(width: AppSpacing.xs),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 84),
-                          child: Text(
-                            currentUser.nickname,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodyMedium,
+                      UserNameSlide(
+                        visible: showUserName,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: AppSpacing.xs),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 84),
+                            child: Text(
+                              currentUser.nickname,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
                           ),
                         ),
-                      ],
+                      ),
                     ],
                   ),
                 ),
@@ -565,6 +568,65 @@ class _SwipeBackState extends State<SwipeBack> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Apelido ao lado do avatar na barra de cima. Cada tela monta a própria
+/// barra; numa tela sem o apelido (Notificações) ele começa aberto e encolhe
+/// deslizando, e a pílula das ações diminui junto até o tamanho certo.
+@visibleForTesting
+class UserNameSlide extends StatefulWidget {
+  const UserNameSlide({super.key, required this.visible, required this.child});
+
+  final bool visible;
+  final Widget child;
+
+  static const duration = Duration(milliseconds: 320);
+
+  @override
+  State<UserNameSlide> createState() => _UserNameSlideState();
+}
+
+class _UserNameSlideState extends State<UserNameSlide>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: UserNameSlide.duration,
+    value: 1,
+  );
+  late final Animation<double> _size =
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.visible) {
+      _controller.reverse();
+    }
+  }
+
+  @override
+  void didUpdateWidget(UserNameSlide oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible != oldWidget.visible) {
+      widget.visible ? _controller.forward() : _controller.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizeTransition(
+      axis: Axis.horizontal,
+      alignment: AlignmentDirectional.centerStart,
+      sizeFactor: _size,
+      child: FadeTransition(opacity: _size, child: widget.child),
     );
   }
 }

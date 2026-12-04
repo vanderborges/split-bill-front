@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/routes/exclusive_open.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../shared/widgets/pinned_header.dart';
 import '../../../shared/api_error.dart';
 import '../../../shared/ptbr_sort.dart';
 import '../../../shared/widgets/app_scaffold.dart';
@@ -182,10 +183,22 @@ class EventFilterFields extends ConsumerWidget {
 ///
 /// [onlyCurrentUser] (tela Extrato): só o card de quem está logado, sem as
 /// ações do evento nem o compartilhar.
+/// Altura do "Fechar mês/evento" (a natural do FilledButton do tema: 12 +
+/// texto 20 + 12), fixa nas visões Despesas e Saldos para ele ter o mesmo
+/// tamanho e lugar nas duas.
+const double eventActionButtonHeight = 44;
+
 class EventBalanceView extends ConsumerWidget {
-  const EventBalanceView({super.key, this.onlyCurrentUser = false});
+  const EventBalanceView(
+      {super.key, this.onlyCurrentUser = false, this.pinnedTopGap});
 
   final bool onlyCurrentUser;
+
+  /// Saldo em Despesas: o bloco começa colado nos botões Despesas/Saldos.
+  /// A linha "Total de despesas" + compartilhar + "Fechar mês/evento" fica a
+  /// essa distância deles (mesma linha do "Mostrar só minhas despesas" e do
+  /// botão na visão Despesas). Nulo = layout do Relatório.
+  final double? pinnedTopGap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -250,80 +263,132 @@ class EventBalanceView extends ConsumerWidget {
             message: 'Escolha outro evento ou veja o Extrato geral.',
           );
         }
+        final closeButton = report.status == 'OPEN' && isGroupAdmin
+            ? SizedBox(
+                height: eventActionButtonHeight,
+                child: FilledButton(
+                  onPressed: report.eventId == null
+                      ? null
+                      : () => openExclusive(() => confirmStartSettlement(
+                          context, ref, report.groupId, report.eventId!,
+                          monthly: eventAsync.valueOrNull?.type == 'MONTHLY')),
+                  child: Text(
+                      eventAsync.valueOrNull?.closeLabel ?? 'Fechar evento'),
+                ),
+              )
+            : null;
+        final settlingButtons = report.status == 'SETTLING' && isGroupAdmin
+            ? [
+                OutlinedButton.icon(
+                  onPressed: report.eventId == null
+                      ? null
+                      : () => openExclusive(() =>
+                          _sendBillingAlert(context, ref, report.eventId!)),
+                  icon: const Icon(Icons.campaign_outlined),
+                  label: const Text('Enviar alerta de cobrança'),
+                ),
+                // Habilitado com o evento aguardando pagamentos, mesmo com
+                // pagamento em aberto: confirmar marca todos como pagos.
+                FilledButton(
+                  onPressed: report.eventId == null
+                      ? null
+                      : () => openExclusive(() =>
+                          _confirmCloseEvent(context, ref, report.eventId!)),
+                  child: const Text('Concluir evento'),
+                ),
+              ]
+            : const <Widget>[];
+        final shareButton = report.status == 'CLOSED'
+            ? null
+            : IconButton(
+                tooltip: 'Compartilhar resumo',
+                onPressed: settlementsAsync.valueOrNull == null
+                    ? null
+                    : () => _shareReport(
+                        report,
+                        settlementsAsync.valueOrNull!,
+                        // Recebedor escolhido no "Fechar evento".
+                        eventAsync.valueOrNull?.receiverNickname,
+                        eventAsync.valueOrNull?.receiverUserId),
+                icon: const Icon(Icons.share_outlined),
+              );
+        final total = [
+          Text('Total de despesas: ',
+              style: Theme.of(context).textTheme.bodyMedium),
+          MoneyText(report.totalExpenses),
+        ];
+        final pinnedTopGap = this.pinnedTopGap;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (hasActions) ...[
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  // "Fechar evento" fica do lado direito da tela.
-                  alignment: report.status == 'OPEN'
-                      ? WrapAlignment.end
-                      : WrapAlignment.start,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
+            if (pinnedTopGap != null && !onlyCurrentUser) ...[
+              // Saldo em Despesas: total na altura do "Mostrar só minhas
+              // despesas" e, à direita, compartilhar + "Fechar mês/evento"
+              // no mesmo lugar da visão Despesas.
+              SizedBox(height: pinnedTopGap),
+              // O total ocupa só o que sobra: sem espaço, o valor desce
+              // para a linha de baixo do texto (Wrap) e o botão não sai do
+              // lugar.
+              ConstrainedBox(
+                constraints:
+                    const BoxConstraints(minHeight: eventActionButtonHeight),
+                child: Row(
                   children: [
-                    if (report.status == 'OPEN' && isGroupAdmin)
-                      FilledButton(
-                        onPressed: report.eventId == null
-                            ? null
-                            : () => openExclusive(() => confirmStartSettlement(
-                                context, ref, report.groupId, report.eventId!,
-                                monthly:
-                                    eventAsync.valueOrNull?.type == 'MONTHLY')),
-                        child: Text(eventAsync.valueOrNull?.closeLabel ??
-                            'Fechar evento'),
+                    Expanded(
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: total,
                       ),
-                    if (report.status == 'SETTLING' && isGroupAdmin)
-                      OutlinedButton.icon(
-                        onPressed: report.eventId == null
-                            ? null
-                            : () => openExclusive(() => _sendBillingAlert(
-                                context, ref, report.eventId!)),
-                        icon: const Icon(Icons.campaign_outlined),
-                        label: const Text('Enviar alerta de cobrança'),
-                      ),
-                    // Habilitado com o evento aguardando pagamentos, mesmo com
-                    // pagamento em aberto: confirmar marca todos como pagos.
-                    if (report.status == 'SETTLING' && isGroupAdmin)
-                      FilledButton(
-                        onPressed: report.eventId == null
-                            ? null
-                            : () => openExclusive(() => _confirmCloseEvent(
-                                context, ref, report.eventId!)),
-                        child: const Text('Concluir evento'),
-                      ),
+                    ),
+                    if (shareButton != null) shareButton,
+                    if (closeButton != null) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      closeButton,
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-            ],
-            // Extrato não mostra o total de despesas do evento.
-            if (!onlyCurrentUser) ...[
-              Row(
-                children: [
-                  Text('Total de despesas: ',
-                      style: Theme.of(context).textTheme.bodyMedium),
-                  MoneyText(report.totalExpenses),
-                  const Spacer(),
-                  if (report.status != 'CLOSED')
-                    IconButton(
-                      tooltip: 'Compartilhar resumo',
-                      onPressed: settlementsAsync.valueOrNull == null
-                          ? null
-                          : () => _shareReport(
-                              report,
-                              settlementsAsync.valueOrNull!,
-                              // Recebedor escolhido no "Fechar evento".
-                              eventAsync.valueOrNull?.receiverNickname,
-                              eventAsync.valueOrNull?.receiverUserId),
-                      icon: const Icon(Icons.share_outlined),
-                    ),
-                ],
-              ),
               const SizedBox(height: 16),
+              if (settlingButtons.isNotEmpty) ...[
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  children: settlingButtons,
+                ),
+                const SizedBox(height: 16),
+              ],
+            ] else ...[
+              if (hasActions) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    // "Fechar evento" fica do lado direito da tela.
+                    alignment: report.status == 'OPEN'
+                        ? WrapAlignment.end
+                        : WrapAlignment.start,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      if (closeButton != null) closeButton,
+                      ...settlingButtons,
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              // Extrato não mostra o total de despesas do evento.
+              if (!onlyCurrentUser) ...[
+                Row(
+                  children: [
+                    ...total,
+                    const Spacer(),
+                    if (shareButton != null) shareButton,
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
             ],
             settlementsAsync.when(
               data: (settlements) => _ReportTable(
@@ -353,14 +418,23 @@ class EventBalanceView extends ConsumerWidget {
           ],
         );
       },
-      loading: () => const LoadingState(),
-      error: (error, _) => ErrorState(
-        message: friendlyApiError(error,
-            fallback: 'Não foi possível carregar o relatório.'),
-        onRetry: () => ref.invalidate(selectedEventReportProvider),
+      loading: () => Padding(
+          padding: EdgeInsets.only(top: _restGap), child: const LoadingState()),
+      error: (error, _) => Padding(
+        padding: EdgeInsets.only(top: _restGap),
+        child: ErrorState(
+          message: friendlyApiError(error,
+              fallback: 'Não foi possível carregar o relatório.'),
+          onRetry: () => ref.invalidate(selectedEventReportProvider),
+        ),
       ),
     );
   }
+
+  /// Com [pinnedTopGap], o que não é o "Fechar mês/evento" começa com o
+  /// respiro normal abaixo dos campos fixos.
+  double get _restGap =>
+      pinnedTopGap == null ? 0 : AppPinnedGap.below + AppSpacing.lg;
 }
 
 class _ReportTable extends ConsumerStatefulWidget {

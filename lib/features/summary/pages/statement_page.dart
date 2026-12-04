@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/routes/navigation_history.dart';
 import '../../../shared/widgets/app_scaffold.dart';
+import '../../../shared/widgets/compact_checkbox.dart';
 import '../../../shared/widgets/glass.dart';
 import '../../../shared/widgets/pinned_header.dart';
 import '../../../shared/widgets/pull_to_refresh.dart';
@@ -56,32 +57,44 @@ class _StatementPageState extends ConsumerState<StatementPage> {
               onRefresh: () => refreshStatement(ref),
               child: ListView(
                 physics: refreshPhysics,
+                // "Ocultar fechados" + "Extrato geral" com o mesmo espaço da
+                // visão Despesas: a caixa a 32 px dos campos fixos e o link
+                // centralizado na linha dela.
                 padding: EdgeInsets.fromLTRB(
-                    16, top, 16, 16 + bottomBarInset(context)),
+                    16,
+                    top -
+                        AppPinnedGap.below +
+                        CompactCheckbox.gapBelowHeader -
+                        (eventActionButtonHeight - CompactCheckbox.size) / 2,
+                    16,
+                    16 + bottomBarInset(context)),
                 children: [
-                  Row(
-                    children: [
-                      // Sem nenhum evento não há o que ocultar.
-                      if (hasEvents)
-                        Expanded(
-                          child: CheckboxListTile(
-                            value: hideClosed,
-                            onChanged: (value) => ref
-                                .read(statementHideClosedProvider.notifier)
-                                .state = value ?? false,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('Ocultar fechados'),
-                          ),
-                        )
-                      else
-                        const Spacer(),
-                      TextButton(
-                        onPressed: () => context.go('/summary/general'),
-                        child: const Text('Extrato geral'),
-                      ),
-                    ],
+                  SizedBox(
+                    height: eventActionButtonHeight,
+                    child: Row(
+                      children: [
+                        // Sem nenhum evento não há o que ocultar.
+                        if (hasEvents)
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: CompactCheckbox(
+                                label: 'Ocultar fechados',
+                                value: hideClosed,
+                                onChanged: (value) => ref
+                                    .read(statementHideClosedProvider.notifier)
+                                    .state = value,
+                              ),
+                            ),
+                          )
+                        else
+                          const Spacer(),
+                        TextButton(
+                          onPressed: () => context.go('/summary/general'),
+                          child: const Text('Extrato geral'),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 8),
                   if (allEvents)

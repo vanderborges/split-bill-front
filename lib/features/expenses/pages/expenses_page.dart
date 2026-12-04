@@ -22,6 +22,7 @@ import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/error_state.dart';
 import '../../../shared/widgets/loading_state.dart';
 import '../../../shared/widgets/money_text.dart';
+import '../../../shared/widgets/compact_checkbox.dart';
 import '../../../shared/widgets/pinned_header.dart';
 import '../../../shared/widgets/person_avatar.dart';
 import '../../auth/services/auth_repository.dart';
@@ -211,51 +212,54 @@ class _ExpensesView extends ConsumerWidget {
               ),
               builder: (context, top) => CustomScrollView(
                     slivers: [
-                      SliverToBoxAdapter(child: SizedBox(height: top)),
-                      // "Mostrar só minhas despesas" rola junto com a lista.
-                      // Sem nenhuma despesa no evento não há o que filtrar.
-                      if (!showBalance &&
-                          (expensesAsync.valueOrNull?.isNotEmpty ?? false))
-                        SliverToBoxAdapter(
-                            child: Padding(
-                          padding: const EdgeInsets.only(right: AppSpacing.lg),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: CheckboxListTile(
-                                  value: showOnlyMine,
-                                  onChanged: (value) => ref
-                                      .read(showOnlyMyExpensesProvider.notifier)
-                                      .state = value ?? false,
-                                  controlAffinity:
-                                      ListTileControlAffinity.leading,
-                                  dense: true,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: AppSpacing.lg),
-                                  title:
-                                      const Text('Mostrar só minhas despesas'),
-                                ),
-                              ),
-                            ],
-                          ),
-                        )),
-                      // Fechar evento/mês (admin, evento aberto) e Pagar
-                      // (aguardando pagamentos e devendo), também aqui.
+                      // Visão Despesas: "Mostrar só minhas despesas" (sem
+                      // despesa no evento não há o que filtrar) e, na mesma
+                      // linha, Fechar evento/mês ou Pagar. Rola com a lista,
+                      // mas começa perto dos botões Despesas/Saldos (o
+                      // espaço fica dentro de _ExpensesEventActions).
                       if (!showBalance)
                         SliverToBoxAdapter(
+                          child: Padding(
+                            padding:
+                                EdgeInsets.only(top: top - AppPinnedGap.below),
                             child: _ExpensesEventActions(
-                                event: event, isGroupAdmin: isGroupAdmin)),
+                              event: event,
+                              isGroupAdmin: isGroupAdmin,
+                              leading: (expensesAsync.valueOrNull?.isNotEmpty ??
+                                      false)
+                                  ? CompactCheckbox(
+                                      label: 'Mostrar só minhas despesas',
+                                      value: showOnlyMine,
+                                      onChanged: (value) => ref
+                                          .read(showOnlyMyExpensesProvider
+                                              .notifier)
+                                          .state = value,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        )
+                      else
+                        SliverToBoxAdapter(
+                            child: SizedBox(height: top - AppPinnedGap.below)),
                       // Saldo: o mesmo conteúdo do Relatório (ações do evento,
-                      // pagamento, compartilhar e os cards de saldo).
+                      // pagamento, compartilhar e os cards de saldo). O
+                      // "Fechar mês/evento" fica no mesmo lugar da visão
+                      // Despesas (pinnedTopGap).
                       if (showBalance)
                         SliverPadding(
                           padding: EdgeInsets.fromLTRB(
                               AppSpacing.lg,
-                              AppSpacing.lg,
+                              0,
                               AppSpacing.lg,
                               fabClearance + bottomBarInset(context)),
-                          sliver: const SliverToBoxAdapter(
-                              child: EventBalanceView()),
+                          sliver: SliverToBoxAdapter(
+                              child: EventBalanceView(
+                                  pinnedTopGap:
+                                      _ExpensesEventActions.buttonTopGap(
+                                          hasToggle: expensesAsync
+                                                  .valueOrNull?.isNotEmpty ??
+                                              false))),
                         ),
                       if (!showBalance)
                         expensesAsync.when(
@@ -442,15 +446,30 @@ class _ExpensesView extends ConsumerWidget {
   }
 }
 
-/// Ações do evento na visão Despesas: "Fechar mês"/"Fechar evento" para o
-/// admin com o evento aberto e "Pagar" para quem deve, com o evento
-/// aguardando pagamentos. Sem nenhuma, não ocupa espaço.
+/// Linha do topo da visão Despesas: [leading] ("Mostrar só minhas despesas")
+/// à esquerda e, à direita, "Fechar mês"/"Fechar evento" para o admin com o
+/// evento aberto ou "Pagar" para quem deve, com o evento aguardando
+/// pagamentos. Recebe o espaço logo abaixo dos botões Despesas/Saldos e
+/// devolve o respiro até a lista.
 class _ExpensesEventActions extends ConsumerWidget {
   const _ExpensesEventActions(
-      {required this.event, required this.isGroupAdmin});
+      {required this.event, required this.isGroupAdmin, this.leading});
 
   final EventModel event;
   final bool isGroupAdmin;
+  final Widget? leading;
+
+  /// Do botão Despesas/Saldos até a caixa do checkbox.
+  static const double _toggleGap = CompactCheckbox.gapBelowHeader;
+  static const double _toggleHeight = CompactCheckbox.size;
+  static const double _buttonHeight = eventActionButtonHeight;
+
+  /// Distância dos botões Despesas/Saldos até o botão de ação: com o
+  /// checkbox, centralizado na linha dele; sem, o respiro normal da lista.
+  /// O Saldo usa a mesma, para o "Fechar mês/evento" não mudar de lugar.
+  static double buttonTopGap({required bool hasToggle}) => hasToggle
+      ? _toggleGap - (_buttonHeight - _toggleHeight) / 2
+      : AppPinnedGap.below + AppSpacing.xs;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -466,14 +485,30 @@ class _ExpensesEventActions extends ConsumerWidget {
           settlement.amount != 0 &&
           settlement.normalizedStatus == 'PENDING');
     }
-    if (!canClose && !canPay) {
-      return const SizedBox.shrink();
+    final hasButton = canClose || canPay;
+    final leading = this.leading;
+    if (leading == null && !hasButton) {
+      return const SizedBox(height: AppPinnedGap.below);
     }
+    // Com o checkbox, a caixa fica a 12 px dos botões; o botão, mais alto,
+    // fica centralizado na linha dela.
+    final topGap =
+        hasButton ? buttonTopGap(hasToggle: leading != null) : _toggleGap;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg, AppSpacing.xs, AppSpacing.lg, 0),
-      child: Align(
-        alignment: Alignment.centerRight,
+      padding: EdgeInsets.fromLTRB(
+          AppSpacing.lg, topGap, AppSpacing.lg, AppSpacing.sm),
+      child: Row(
+        children: [
+          Expanded(child: leading ?? const SizedBox.shrink()),
+          if (hasButton) _button(context, ref, canClose),
+        ],
+      ),
+    );
+  }
+
+  Widget _button(BuildContext context, WidgetRef ref, bool canClose) {
+    return SizedBox(
+        height: _buttonHeight,
         child: canClose
             ? FilledButton(
                 onPressed: () => openExclusive(() => confirmStartSettlement(
@@ -486,9 +521,7 @@ class _ExpensesEventActions extends ConsumerWidget {
                     openExclusive(() => openPayDialog(context, ref, event.id)),
                 icon: const Icon(Icons.payments_outlined, size: 18),
                 label: const Text('Pagar'),
-              ),
-      ),
-    );
+              ));
   }
 }
 
