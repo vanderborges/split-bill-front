@@ -72,4 +72,19 @@ void main() {
     }
     expect(requests, 0);
   });
+
+  test('teste do Perfil pede na hora e zera pontos e prazo', () async {
+    final review = prompt();
+    for (var i = 0; i < 3; i++) {
+      await review.paymentSettled();
+    }
+    expect(requests, 1);
+    expect(await review.debugAskNow(), contains('Pedido enviado ao sistema'));
+    expect(requests, 2);
+    // Prazo zerado: com 6 pontos pede de novo, mesmo antes dos 120 dias.
+    for (var i = 0; i < 3; i++) {
+      await review.paymentSettled();
+    }
+    expect(requests, 3);
+  });
 }

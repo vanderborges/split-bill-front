@@ -45,6 +45,27 @@ class ReviewPrompt {
   /// Pagamento informado/confirmado ou evento concluído.
   Future<bool> paymentSettled() => _record(2);
 
+  /// Só para teste (link do Perfil em modo de desenvolvimento): zera pontos
+  /// e prazo e pede a janela na hora, sem esperar. Devolve o que aconteceu
+  /// para mostrar na tela - o sistema não diz se mostrou.
+  Future<String> debugAskNow() async {
+    if (!isSupportedPlatform) {
+      return 'Só funciona no app de Android/iPhone.';
+    }
+    try {
+      await storage.delete(key: pointsKey);
+      await storage.delete(key: lastAskedKey);
+      final available = await isAvailable();
+      await request();
+      return available
+          ? 'Pedido enviado ao sistema (pontos e prazo zerados).'
+          : 'Pedido enviado, mas o sistema disse que a loja não está '
+              'disponível aqui - a janela não deve aparecer.';
+    } catch (error) {
+      return 'Erro ao pedir avaliação: $error';
+    }
+  }
+
   /// Devolve true se pediu a janela ao sistema. Nunca lança erro.
   Future<bool> _record(int points) async {
     if (!isSupportedPlatform) {

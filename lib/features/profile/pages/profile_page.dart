@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../shared/services/review_prompt.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -120,6 +121,21 @@ class ProfilePage extends ConsumerWidget {
                     onPressed: () => openStoreListing().ignore(),
                     icon: const Icon(Icons.star_outline),
                     label: const Text('Avaliar o app'),
+                  ),
+                ),
+              // Só em modo de desenvolvimento (nunca na versão publicada):
+              // pede a janela de avaliação na hora, para testar.
+              if (kDebugMode && canOpenStoreListing())
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final result =
+                          await ref.read(reviewPromptProvider).debugAskNow();
+                      messenger.showSnackBar(SnackBar(content: Text(result)));
+                    },
+                    icon: const Icon(Icons.bug_report_outlined),
+                    label: const Text('Testar pedido de avaliação'),
                   ),
                 ),
               const PrivacyPolicyLink(),
