@@ -497,9 +497,22 @@ class _ExpensesEventActions extends ConsumerWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(
           AppSpacing.lg, topGap, AppSpacing.lg, AppSpacing.sm),
+      // Botão preso no topo da linha (o Saldo põe o dele no mesmo lugar);
+      // texto que quebre em mais linhas cresce para baixo.
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: leading ?? const SizedBox.shrink()),
+          Expanded(
+            child: hasButton
+                ? ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: _buttonHeight),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: leading ?? const SizedBox.shrink(),
+                    ),
+                  )
+                : leading ?? const SizedBox.shrink(),
+          ),
           if (hasButton) _button(context, ref, canClose),
         ],
       ),

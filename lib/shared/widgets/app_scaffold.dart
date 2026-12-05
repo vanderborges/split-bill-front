@@ -573,8 +573,9 @@ class _SwipeBackState extends State<SwipeBack> {
 }
 
 /// Apelido ao lado do avatar na barra de cima. Cada tela monta a própria
-/// barra; numa tela sem o apelido (Notificações) ele começa aberto e encolhe
-/// deslizando, e a pílula das ações diminui junto até o tamanho certo.
+/// barra, então a nova começa como a anterior estava ([_lastVisible]) e
+/// desliza até o certo: ao abrir Notificações (sem o apelido) ele encolhe;
+/// ao sair dela, cresce de volta. A pílula das ações acompanha.
 @visibleForTesting
 class UserNameSlide extends StatefulWidget {
   const UserNameSlide({super.key, required this.visible, required this.child});
@@ -583,6 +584,12 @@ class UserNameSlide extends StatefulWidget {
   final Widget child;
 
   static const duration = Duration(milliseconds: 320);
+
+  /// Como estava o apelido na última barra montada.
+  static bool _lastVisible = true;
+
+  @visibleForTesting
+  static void resetLastVisible() => _lastVisible = true;
 
   @override
   State<UserNameSlide> createState() => _UserNameSlideState();
@@ -593,7 +600,6 @@ class _UserNameSlideState extends State<UserNameSlide>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: UserNameSlide.duration,
-    value: 1,
   );
   late final Animation<double> _size =
       CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
@@ -601,15 +607,17 @@ class _UserNameSlideState extends State<UserNameSlide>
   @override
   void initState() {
     super.initState();
-    if (!widget.visible) {
-      _controller.reverse();
-    }
+    // Começa como a barra anterior estava, antes de gravar o estado desta.
+    _controller.value = UserNameSlide._lastVisible ? 1 : 0;
+    UserNameSlide._lastVisible = widget.visible;
+    widget.visible ? _controller.forward() : _controller.reverse();
   }
 
   @override
   void didUpdateWidget(UserNameSlide oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.visible != oldWidget.visible) {
+      UserNameSlide._lastVisible = widget.visible;
       widget.visible ? _controller.forward() : _controller.reverse();
     }
   }

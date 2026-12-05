@@ -329,24 +329,33 @@ class EventBalanceView extends ConsumerWidget {
               // O total ocupa só o que sobra: sem espaço, o valor desce
               // para a linha de baixo do texto (Wrap) e o botão não sai do
               // lugar.
-              ConstrainedBox(
-                constraints:
-                    const BoxConstraints(minHeight: eventActionButtonHeight),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: total,
+              // Botões presos no topo da linha (mesmo lugar da visão
+              // Despesas); se o total quebrar em mais linhas, ele cresce
+              // para baixo sem mexer neles.
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                          minHeight: eventActionButtonHeight),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: total,
+                        ),
                       ),
                     ),
-                    if (shareButton != null) shareButton,
-                    if (closeButton != null) ...[
-                      const SizedBox(width: AppSpacing.xs),
-                      closeButton,
-                    ],
+                  ),
+                  if (shareButton != null)
+                    SizedBox(
+                        height: eventActionButtonHeight, child: shareButton),
+                  if (closeButton != null) ...[
+                    const SizedBox(width: AppSpacing.xs),
+                    closeButton,
                   ],
-                ),
+                ],
               ),
               const SizedBox(height: 16),
               if (settlingButtons.isNotEmpty) ...[
@@ -1881,14 +1890,10 @@ class _StatementTotal extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final textTheme = Theme.of(context).textTheme;
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-      padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md, vertical: AppSpacing.sm + 2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: Theme.of(context).dividerColor),
-      ),
+    // Sem moldura: só o texto e o valor, alinhados com o conteúdo dos cards.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm + 2,
+          AppSpacing.md, AppSpacing.sm + 2 + AppSpacing.sm),
       child: Row(
         children: [
           Expanded(
