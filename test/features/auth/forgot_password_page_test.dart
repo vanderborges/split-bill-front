@@ -54,6 +54,7 @@ Future<void> _fill(WidgetTester tester, String confirm) async {
       find.widgetWithText(TextFormField, 'Nova senha'), 'nova123');
   await tester.enterText(
       find.widgetWithText(TextFormField, 'Confirmar senha'), confirm);
+  await tester.ensureVisible(find.text('Salvar nova senha'));
   await tester.tap(find.text('Salvar nova senha'));
   await tester.pumpAndSettle();
 }
@@ -79,6 +80,7 @@ void main() {
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
+    await tester.ensureVisible(find.text('Reenviar código'));
     await tester.tap(find.text('Reenviar código'));
     await tester.pump();
     expect(auth.requested.length, 2);

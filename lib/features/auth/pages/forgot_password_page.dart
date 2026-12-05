@@ -107,8 +107,12 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
       _title('Nova senha'),
       const SizedBox(height: 6),
       Text(codeRequested
-          ? 'Se houver uma conta com o e-mail abaixo, o código chega em instantes. Ele vale por 15 minutos. Confira também o spam.'
+          ? 'Se houver uma conta com o e-mail abaixo, o código chega em instantes. Ele vale por 15 minutos.'
           : 'Informe o código que você recebeu por e-mail.'),
+      if (codeRequested) ...[
+        const SizedBox(height: 12),
+        _SpamHint(),
+      ],
       const SizedBox(height: 24),
       _emailField(readOnly: true),
       const SizedBox(height: 12),
@@ -319,5 +323,37 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
     }
+  }
+}
+
+/// Aviso de que o e-mail do código pode cair fora da caixa de entrada.
+class _SpamHint extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.mark_email_unread_outlined,
+              size: 20, color: scheme.onSecondaryContainer),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Não chegou? Procure o e-mail "Seu código do DividiAí" nas '
+              'pastas Spam, Lixo eletrônico, Promoções ou Atualizações. Se '
+              'estiver lá, marque como "Não é spam" para os próximos chegarem '
+              'na caixa de entrada.',
+              style: TextStyle(color: scheme.onSecondaryContainer),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
