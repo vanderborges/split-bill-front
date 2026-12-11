@@ -71,6 +71,9 @@ Future<void> _pump(WidgetTester tester,
   addTearDown(tester.view.reset);
   final router = GoRouter(initialLocation: '/expenses', routes: [
     GoRoute(path: '/expenses', builder: (_, __) => const ExpensesPage()),
+    GoRoute(
+        path: '/groups/:id',
+        builder: (_, state) => Text('DETALHE ${state.pathParameters['id']}')),
   ]);
   await tester.pumpWidget(ProviderScope(
     overrides: [
@@ -117,6 +120,14 @@ Rect _closeButton(WidgetTester tester) => tester.getRect(find.ancestor(
     of: find.text('Fechar mês'), matching: find.byType(FilledButton)));
 
 void main() {
+  testWidgets('Grupos na barra abre o detalhe do grupo do evento aberto',
+      (tester) async {
+    await _pump(tester, width: 430, total: 100, withExpenses: true);
+    await tester.tap(find.text('Grupos'));
+    await tester.pumpAndSettle();
+    expect(find.text('DETALHE g1'), findsOneWidget);
+  });
+
   for (final width in [320.0, 360.0, 430.0]) {
     for (final total in [100.0, 1234567.89]) {
       for (final withExpenses in [true, false]) {

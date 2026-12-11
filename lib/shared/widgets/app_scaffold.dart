@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_spacing.dart';
 import '../../features/auth/services/auth_repository.dart';
+import '../../features/events/services/events_repository.dart';
+import '../../features/groups/pages/groups_page.dart';
 import '../../features/notifications/services/notifications_repository.dart';
 import '../session_reset.dart';
 import 'empty_state.dart';
@@ -343,6 +345,16 @@ class _NarrowScaffold extends ConsumerWidget {
               compact: compactBottomBar,
               selectedIndex: _selectedIndex(currentPath),
               onSelected: (index) {
+                // Na tela de um evento (Despesas/Saldos), "Grupos" abre o
+                // detalhe do grupo desse evento, não a lista.
+                if (index == 1 && currentPath == '/expenses') {
+                  final groupId =
+                      ref.read(selectedEventProvider).valueOrNull?.groupId;
+                  if (groupId != null) {
+                    openGroupDetail(context, ref, groupId);
+                    return;
+                  }
+                }
                 const paths = ['/', '/groups', '/events', '/summary'];
                 context.go(paths[index]);
               },
